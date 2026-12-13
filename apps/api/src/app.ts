@@ -20,6 +20,12 @@ import { createWebhooksRouter } from "./modules/payments/webhooks.routes.js";
 import { createWalletsRouter } from "./modules/rules/wallets.routes.js";
 import { createBeneficiariesRouter } from "./modules/rules/beneficiaries.routes.js";
 import { createSplitRulesRouter } from "./modules/rules/splitRules.routes.js";
+import { SplitEngineService } from "./modules/engine/splitEngine.service.js";
+import {
+  createLedgerAndScheduleRouter,
+  createSplitRunsRouter,
+} from "./modules/engine/splitRuns.routes.js";
+import { buildSplitRunIdempotencyKey } from "@paysplit/shared";
 
 export interface RawBodyRequest extends Request {
   rawBody?: string;
@@ -35,7 +41,22 @@ export function createApp(deps: AppDependencies = {}): Express {
   const db = deps.db ?? getDb();
   const kycProvider = deps.kycProvider ?? new DojahKycProvider();
   const paymentProvider = deps.paymentProvider ?? createDefaultPaymentProvider();
-  const paymentsService = new PaymentsService(db, paymentProvider);
+  const splitEngine = new SplitEngineService(db, paymentProvider);
+  const paymentsService = new PaymentsService(db, paymentProvider, async (event) => {
+    const shouldAutoSplit =
+      (event.forceAutoSplit ?? event.autoSplitEnabled) && event.kycStatus === "VERIFIED";
+    if (!shouldAutoSplit) return;
+    try {
+      await splitEngine.executeSplit({
+        userId: event.userId,
+        triggerType: "AUTO_PAYIN",
+        amountKobo: event.amountKobo,
+        idempotencyKey: buildSplitRunIdempotencyKey("payin", event.reference),
+      });
+    } catch (err) {
+      logger.warn({ err, userId: event.userId, ref: event.reference }, "Auto-split skipped");
+    }
+  });
   const app = express();
 
   app.set("trust proxy", 1);
@@ -86,6 +107,8 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use("/api/v1/wallets", createWalletsRouter(db));
   app.use("/api/v1/beneficiaries", createBeneficiariesRouter(db, paymentsService));
   app.use("/api/v1/split-rules", createSplitRulesRouter(db));
+  app.use("/api/v1/split-runs", createSplitRunsRouter(db, splitEngine));
+  app.use("/api/v1", createLedgerAndScheduleRouter(db, splitEngine));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
