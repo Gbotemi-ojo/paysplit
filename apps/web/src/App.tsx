@@ -5,6 +5,7 @@ import { Skeleton } from "./components/ui/primitives";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
 import { KycPage } from "./pages/KycPage";
+import { DashboardPage } from "./pages/DashboardPage";
 
 function PlaceholderPage({ title }: { title: string }) {
   return (
@@ -43,7 +44,7 @@ export function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<PlaceholderPage title="Dashboard" />} />
+        <Route index element={<DashboardPage />} />
         <Route path="kyc" element={<KycPage />} />
         <Route path="rules" element={<PlaceholderPage title="Split Rules" />} />
         <Route path="wallets" element={<PlaceholderPage title="Wallets & Beneficiaries" />} />
