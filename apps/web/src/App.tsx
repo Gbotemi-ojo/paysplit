@@ -8,14 +8,7 @@ import { KycPage } from "./pages/KycPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { WalletsBeneficiariesPage } from "./pages/WalletsBeneficiariesPage";
 import { SplitRulesPage } from "./pages/SplitRulesPage";
-
-function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-8">
-      <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-    </div>
-  );
-}
+import { HistoryReceiptsPage } from "./pages/HistoryReceiptsPage";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
@@ -50,7 +43,7 @@ export function App() {
         <Route path="kyc" element={<KycPage />} />
         <Route path="rules" element={<SplitRulesPage />} />
         <Route path="wallets" element={<WalletsBeneficiariesPage />} />
-        <Route path="history" element={<PlaceholderPage title="History & Receipts" />} />
+        <Route path="history" element={<HistoryReceiptsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
