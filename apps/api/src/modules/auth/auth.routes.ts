@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   forgotPasswordSchema,
   loginSchema,
+  nigerianPhoneSchema,
   resendEmailOtpSchema,
   resetPasswordSchema,
   signupSchema,
@@ -12,12 +13,7 @@ import {
 const updateProfileSchema = z.object({
   firstName: z.string().trim().min(2).max(80).optional(),
   lastName: z.string().trim().min(2).max(80).optional(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9]{10,15}$/, "Enter a valid phone number")
-    .nullable()
-    .optional(),
+  phone: nigerianPhoneSchema.optional(),
 });
 
 const changePasswordSchema = z.object({

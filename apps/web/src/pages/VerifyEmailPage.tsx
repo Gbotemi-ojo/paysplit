@@ -1,6 +1,6 @@
 import * as React from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { MailCheck, RefreshCw, Split } from "lucide-react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { LogOut, MailCheck, RefreshCw, Split } from "lucide-react";
 import { apiFetch, ApiError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from "../components/ui/primitives";
@@ -13,7 +13,7 @@ interface VerifyLocationState {
 export function VerifyEmailPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, refetchUser } = useAuth();
+  const { user, refetchUser, logout } = useAuth();
   const state = (location.state as VerifyLocationState | null) ?? {};
 
   const [email, setEmail] = React.useState(state.email ?? user?.email ?? "");
@@ -90,6 +90,10 @@ export function VerifyEmailPage() {
       setResending(false);
     }
   };
+
+  if (user?.emailVerified) {
+    return <Navigate to="/" replace />;
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
@@ -187,9 +191,19 @@ export function VerifyEmailPage() {
                 {cooldown > 0 ? `Resend OTP in ${cooldown}s` : "Resend OTP"}
               </Button>
 
-              <Link to="/" className="font-medium text-slate-500 hover:text-slate-900">
-                Skip for now →
-              </Link>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-slate-500 hover:text-slate-900"
+                onClick={async () => {
+                  await logout();
+                  navigate("/login");
+                }}
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </Button>
             </div>
           </CardContent>
         </Card>

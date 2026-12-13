@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Split } from "lucide-react";
 import { signupSchema } from "@paysplit/shared";
@@ -8,6 +8,7 @@ import { z } from "zod";
 import { apiFetch, ApiError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from "../components/ui/primitives";
+import { NigerianPhoneInput } from "../components/ui/NigerianPhoneInput";
 
 const signupFormSchema = signupSchema
   .extend({
@@ -27,10 +28,14 @@ export function SignupPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<SignupForm>({
     resolver: zodResolver(signupFormSchema),
+    defaultValues: {
+      phone: "",
+    },
   });
 
   const onSubmit = async (values: SignupForm) => {
@@ -112,8 +117,22 @@ export function SignupPage() {
               </div>
 
               <div>
-                <Label htmlFor="signup-phone">Phone Number (Optional)</Label>
-                <Input id="signup-phone" placeholder="08012345678" {...register("phone")} />
+                <Label htmlFor="signup-phone">Nigerian Phone Number</Label>
+                <Controller
+                  name="phone"
+                  control={control}
+                  render={({ field }) => (
+                    <NigerianPhoneInput
+                      id="signup-phone"
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                    />
+                  )}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Enter your 11-digit Nigerian number (e.g. 08012345678 → +234 8012345678)
+                </p>
                 {errors.phone ? (
                   <p className="mt-1 text-xs text-rose-600">{errors.phone.message}</p>
                 ) : null}

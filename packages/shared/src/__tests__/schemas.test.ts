@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   createBeneficiarySchema,
   createSplitRuleSchema,
+  normalizeNigerianPhone,
   signupSchema,
   submitKycSchema,
 } from "../schemas.js";
 
 describe("shared zod schemas", () => {
-  it("validates signup payload and enforces password rules", () => {
+  it("validates signup payload, normalizes Nigerian +234 phone numbers, and enforces password rules", () => {
     const valid = signupSchema.safeParse({
       email: "ada@paysplit.ng",
       password: "Password123!",
@@ -16,12 +17,30 @@ describe("shared zod schemas", () => {
       phone: "08012345678",
     });
     expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.phone).toBe("+2348012345678");
+    }
+
+    expect(normalizeNigerianPhone("8012345678")).toBe("+2348012345678");
+    expect(normalizeNigerianPhone("+23408012345678")).toBe("+2348012345678");
+    expect(normalizeNigerianPhone("09123456789")).toBe("+2349123456789");
+    expect(normalizeNigerianPhone("1234567890")).toBeNull();
+    expect(normalizeNigerianPhone("01234567890")).toBeNull();
+
+    const missingPhone = signupSchema.safeParse({
+      email: "ada@paysplit.ng",
+      password: "Password123!",
+      firstName: "Ada",
+      lastName: "Okafor",
+    });
+    expect(missingPhone.success).toBe(false);
 
     const weak = signupSchema.safeParse({
       email: "ada@paysplit.ng",
       password: "password",
       firstName: "Ada",
       lastName: "Okafor",
+      phone: "08012345678",
     });
     expect(weak.success).toBe(false);
   });

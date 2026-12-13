@@ -36,6 +36,31 @@ export function AppShell() {
   const queryClient = useQueryClient();
   const [notifOpen, setNotifOpen] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const notifContainerRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    const handleMouseDown = (e: MouseEvent) => {
+      if (
+        notifOpen &&
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(e.target as Node)
+      ) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleMouseDown);
+    };
+  }, [notifOpen]);
 
   const notifQuery = useQuery({
     queryKey: ["notifications"],
@@ -56,9 +81,9 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      {/* Sidebar */}
-      <aside className="no-print hidden w-64 flex-col border-r border-slate-200 bg-slate-950 text-slate-200 lg:flex">
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-800 px-6">
+      {/* Desktop Sidebar — sticky full viewport height so Sign out never scrolls out of view */}
+      <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-slate-950 text-slate-200 lg:flex">
+        <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-slate-800 px-6">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 font-bold">
             <Split className="h-5 w-5" />
           </div>
@@ -68,7 +93,7 @@ export function AppShell() {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-5">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -152,11 +177,14 @@ export function AppShell() {
               </button>
             )}
 
-            <div className="relative">
+            <div className="relative" ref={notifContainerRef}>
               <button
                 type="button"
                 aria-label="Notifications"
-                onClick={() => setNotifOpen((o) => !o)}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setNotifOpen((o) => !o);
+                }}
                 className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
                 <Bell className="h-4 w-4" />
@@ -210,34 +238,42 @@ export function AppShell() {
         </header>
 
         {mobileMenuOpen ? (
-          <nav
-            aria-label="Mobile navigation"
-            className="no-print fixed inset-x-0 top-16 z-40 border-b border-slate-800 bg-slate-950 px-4 py-3 text-slate-200 shadow-xl lg:hidden"
-          >
-            <div className="space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={({ isActive }) =>
-                      cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium",
-                        isActive
-                          ? "bg-emerald-500/15 text-emerald-400"
-                          : "text-slate-300 hover:bg-slate-900 hover:text-white",
-                      )
-                    }
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </NavLink>
-                );
-              })}
-              <div className="mt-2 border-t border-slate-800 pt-2">
+          <>
+            <div
+              data-testid="mobile-menu-backdrop"
+              aria-hidden="true"
+              onClick={() => setMobileMenuOpen(false)}
+              className="no-print fixed inset-0 top-16 z-30 bg-slate-950/40 backdrop-blur-[1px] lg:hidden"
+            />
+            <nav
+              aria-label="Mobile navigation"
+              className="no-print fixed inset-x-0 top-16 z-40 flex max-h-[calc(100vh-4rem)] flex-col border-b border-slate-800 bg-slate-950 px-4 py-3 text-slate-200 shadow-xl lg:hidden"
+            >
+              <div className="flex-1 space-y-1 overflow-y-auto">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium",
+                          isActive
+                            ? "bg-emerald-500/15 text-emerald-400"
+                            : "text-slate-300 hover:bg-slate-900 hover:text-white",
+                        )
+                      }
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+              <div className="mt-2 shrink-0 border-t border-slate-800 pt-2">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -252,8 +288,8 @@ export function AppShell() {
                   Sign out
                 </Button>
               </div>
-            </div>
-          </nav>
+            </nav>
+          </>
         ) : null}
 
         {/* Unverified Email OTP Banner */}

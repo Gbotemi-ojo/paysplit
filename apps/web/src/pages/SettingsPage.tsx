@@ -15,6 +15,7 @@ import {
   Input,
   Label,
 } from "../components/ui/primitives";
+import { NigerianPhoneInput } from "../components/ui/NigerianPhoneInput";
 
 export function SettingsPage() {
   const { user, refetchUser } = useAuth();
@@ -46,7 +47,7 @@ export function SettingsPage() {
         body: JSON.stringify({
           firstName,
           lastName,
-          phone: phone.trim() ? phone.trim() : null,
+          ...(phone.trim() ? { phone: phone.trim() } : {}),
         }),
       }),
     onSuccess: async () => {
@@ -158,13 +159,11 @@ export function SettingsPage() {
                 <Input id="set-email" value={user?.email ?? ""} disabled />
               </div>
               <div>
-                <Label htmlFor="set-phone">Phone Number</Label>
-                <Input
-                  id="set-phone"
-                  placeholder="08012345678"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
+                <Label htmlFor="set-phone">Nigerian Phone Number</Label>
+                <NigerianPhoneInput id="set-phone" value={phone} onChange={setPhone} />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  11-digit Nigerian format (e.g. 08012345678 → +234 8012345678)
+                </p>
               </div>
               <Button type="submit" disabled={updateProfile.isPending}>
                 {updateProfile.isPending ? "Saving..." : "Save Profile"}

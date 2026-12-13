@@ -7,6 +7,54 @@ export const allocationTypeSchema = z.enum(["FIXED", "PERCENTAGE"]);
 export const destinationTypeSchema = z.enum(["WALLET", "BENEFICIARY"]);
 export const payCycleFrequencySchema = z.enum(["NONE", "DAILY", "WEEKLY", "BIWEEKLY", "MONTHLY"]);
 
+/**
+ * Normalizes Nigerian mobile numbers (11-digit local e.g. 08012345678,
+ * 10-digit suffix after +234 e.g. 8012345678, or E.164 +2348012345678)
+ * into canonical E.164 format `+234XXXXXXXXXX`.
+ */
+export function normalizeNigerianPhone(raw: string): string | null {
+  const cleaned = raw.replace(/[\s\-()]/g, "");
+  let subscriber: string;
+
+  if (cleaned.startsWith("+234")) {
+    subscriber = cleaned.slice(4);
+  } else if (cleaned.startsWith("234") && cleaned.length >= 13) {
+    subscriber = cleaned.slice(3);
+  } else if (cleaned.startsWith("0")) {
+    subscriber = cleaned.slice(1);
+  } else {
+    subscriber = cleaned;
+  }
+
+  // Strip an accidental extra leading 0 after +234 (e.g. +23408012345678 -> 8012345678)
+  if (subscriber.length === 11 && subscriber.startsWith("0")) {
+    subscriber = subscriber.slice(1);
+  }
+
+  // Nigerian mobile prefixes: 70x, 80x, 81x, 90x, 91x (10 digits after +234 = 11 digits with leading 0)
+  if (!/^[789][01]\d{8}$/.test(subscriber)) {
+    return null;
+  }
+
+  return `+234${subscriber}`;
+}
+
+export const nigerianPhoneSchema = z
+  .string()
+  .trim()
+  .min(1, "Nigerian phone number is required")
+  .transform((val, ctx) => {
+    const normalized = normalizeNigerianPhone(val);
+    if (!normalized) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Enter a valid 11-digit Nigerian phone number (e.g. 08012345678 or +2348012345678)",
+      });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+
 export const signupSchema = z.object({
   email: z.string().trim().email("Enter a valid email address").max(255),
   password: z
@@ -17,11 +65,7 @@ export const signupSchema = z.object({
     .regex(/[0-9]/, "Password must contain at least one number"),
   firstName: z.string().trim().min(2, "First name is required").max(80),
   lastName: z.string().trim().min(2, "Last name is required").max(80),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9]{10,15}$/, "Enter a valid phone number")
-    .optional(),
+  phone: nigerianPhoneSchema,
 });
 
 export const loginSchema = z.object({

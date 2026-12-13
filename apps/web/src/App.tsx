@@ -27,6 +27,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
+  if (!user.emailVerified) {
+    return <Navigate to="/verify-email" replace state={{ email: user.email }} />;
+  }
   return <>{children}</>;
 }
 
