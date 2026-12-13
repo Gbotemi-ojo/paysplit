@@ -12,6 +12,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { WalletsBeneficiariesPage } from "./pages/WalletsBeneficiariesPage";
 import { SplitRulesPage } from "./pages/SplitRulesPage";
 import { HistoryReceiptsPage } from "./pages/HistoryReceiptsPage";
+import { SettingsPage } from "./pages/SettingsPage";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
@@ -50,6 +51,7 @@ export function App() {
         <Route path="rules" element={<SplitRulesPage />} />
         <Route path="wallets" element={<WalletsBeneficiariesPage />} />
         <Route path="history" element={<HistoryReceiptsPage />} />
+        <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

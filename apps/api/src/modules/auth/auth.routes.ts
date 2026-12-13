@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import {
   forgotPasswordSchema,
   loginSchema,
@@ -7,6 +8,27 @@ import {
   signupSchema,
   verifyEmailOtpSchema,
 } from "@paysplit/shared";
+
+const updateProfileSchema = z.object({
+  firstName: z.string().trim().min(2).max(80).optional(),
+  lastName: z.string().trim().min(2).max(80).optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9]{10,15}$/, "Enter a valid phone number")
+    .nullable()
+    .optional(),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required"),
+  newPassword: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128)
+    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+    .regex(/[0-9]/, "Password must contain at least one number"),
+});
 import type { Database } from "../../db/client.js";
 import {
   REFRESH_COOKIE_NAME,
@@ -113,6 +135,38 @@ export function createAuthRouter(db: Database, emailService?: EmailService): Rou
       next(err);
     }
   });
+
+  router.patch(
+    "/profile",
+    requireAuth,
+    validateBody(updateProfileSchema),
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const user = await authService.updateProfile(req.user!.id, req.body);
+        res.json({ user });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    "/change-password",
+    requireAuth,
+    validateBody(changePasswordSchema),
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        await authService.changePassword(
+          req.user!.id,
+          req.body.currentPassword,
+          req.body.newPassword,
+        );
+        res.json({ message: "Password updated successfully" });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.post("/forgot-password", validateBody(forgotPasswordSchema), async (req, res, next) => {
     try {

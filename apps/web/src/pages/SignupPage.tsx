@@ -4,12 +4,21 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Split } from "lucide-react";
 import { signupSchema } from "@paysplit/shared";
-import type { z } from "zod";
+import { z } from "zod";
 import { apiFetch, ApiError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label } from "../components/ui/primitives";
 
-type SignupForm = z.infer<typeof signupSchema>;
+const signupFormSchema = signupSchema
+  .extend({
+    confirmPassword: z.string().min(1, "Please confirm your password"),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+type SignupForm = z.infer<typeof signupFormSchema>;
 
 export function SignupPage() {
   const navigate = useNavigate();
@@ -21,17 +30,18 @@ export function SignupPage() {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<SignupForm>({
-    resolver: zodResolver(signupSchema),
+    resolver: zodResolver(signupFormSchema),
   });
 
   const onSubmit = async (values: SignupForm) => {
     setServerError(null);
+    const { confirmPassword: _confirmPassword, ...payload } = values;
     try {
       const res = await apiFetch<{ user: { email: string }; devOtpPreview?: string }>(
         "/api/v1/auth/signup",
         {
           method: "POST",
-          body: JSON.stringify(values),
+          body: JSON.stringify(payload),
         },
       );
       await refetchUser();
@@ -119,6 +129,19 @@ export function SignupPage() {
                 />
                 {errors.password ? (
                   <p className="mt-1 text-xs text-rose-600">{errors.password.message}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <Label htmlFor="signup-confirm-password">Confirm Password</Label>
+                <Input
+                  id="signup-confirm-password"
+                  type="password"
+                  placeholder="Re-enter your password"
+                  {...register("confirmPassword")}
+                />
+                {errors.confirmPassword ? (
+                  <p className="mt-1 text-xs text-rose-600">{errors.confirmPassword.message}</p>
                 ) : null}
               </div>
 

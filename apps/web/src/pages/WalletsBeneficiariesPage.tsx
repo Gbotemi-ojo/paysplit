@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building, CheckCircle2, PiggyBank, Plus, Trash2, Users } from "lucide-react";
+import { ArrowLeftRight, Building, CheckCircle2, PiggyBank, Plus, Trash2, Users } from "lucide-react";
 import {
   formatNaira,
   nairaToKobo,
@@ -19,6 +19,7 @@ import {
   EmptyState,
   Input,
   Label,
+  Modal,
   Skeleton,
 } from "../components/ui/primitives";
 
@@ -27,6 +28,8 @@ export function WalletsBeneficiariesPage() {
 
   const [walletName, setWalletName] = React.useState("");
   const [walletTarget, setWalletTarget] = React.useState("");
+  const [withdrawWallet, setWithdrawWallet] = React.useState<WalletDto | null>(null);
+  const [withdrawAmountNaira, setWithdrawAmountNaira] = React.useState("");
   const [benNickname, setBenNickname] = React.useState("");
   const [benBankCode, setBenBankCode] = React.useState("058");
   const [benAccountNumber, setBenAccountNumber] = React.useState("");
@@ -77,6 +80,33 @@ export function WalletsBeneficiariesPage() {
     },
     onError: (err) => {
       setFeedback({ type: "error", text: err instanceof ApiError ? err.message : "Failed to delete wallet" });
+    },
+  });
+
+  const withdrawFromSavings = useMutation({
+    mutationFn: () =>
+      apiFetch(`/api/v1/wallets/${withdrawWallet!.id}/withdraw`, {
+        method: "POST",
+        body: JSON.stringify({ amountKobo: nairaToKobo(withdrawAmountNaira) }),
+      }),
+    onSuccess: async () => {
+      const name = withdrawWallet?.name ?? "Savings Wallet";
+      setWithdrawWallet(null);
+      setWithdrawAmountNaira("");
+      setFeedback({
+        type: "success",
+        text: `Moved funds from ${name} back to Salary Collection Wallet.`,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["wallets"] }),
+        queryClient.invalidateQueries({ queryKey: ["ledger", "statement"] }),
+      ]);
+    },
+    onError: (err) => {
+      setFeedback({
+        type: "error",
+        text: err instanceof ApiError ? err.message : "Withdrawal failed",
+      });
     },
   });
 
@@ -242,16 +272,31 @@ export function WalletsBeneficiariesPage() {
                           </div>
                         ) : null}
                       </div>
-                      {!w.isPrimary && w.balanceKobo === 0 ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Delete ${w.name}`}
-                          onClick={() => deleteWallet.mutate(w.id)}
-                        >
-                          <Trash2 className="h-4 w-4 text-rose-500" />
-                        </Button>
-                      ) : null}
+                      <div className="flex items-center gap-1.5">
+                        {!w.isPrimary && w.balanceKobo > 0 ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setWithdrawWallet(w);
+                              setWithdrawAmountNaira(String(w.balanceKobo / 100));
+                            }}
+                          >
+                            <ArrowLeftRight className="h-3.5 w-3.5" />
+                            Move to Collection
+                          </Button>
+                        ) : null}
+                        {!w.isPrimary && w.balanceKobo === 0 ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Delete ${w.name}`}
+                            onClick={() => deleteWallet.mutate(w.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-rose-500" />
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                   );
                 })
@@ -386,6 +431,52 @@ export function WalletsBeneficiariesPage() {
           </Card>
         </div>
       </div>
+
+      <Modal
+        open={Boolean(withdrawWallet)}
+        onClose={() => setWithdrawWallet(null)}
+        title={
+          withdrawWallet
+            ? `Move Funds from ${withdrawWallet.name} to Collection`
+            : "Move Funds"
+        }
+      >
+        {withdrawWallet ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              withdrawFromSavings.mutate();
+            }}
+            className="space-y-4"
+          >
+            <p className="text-xs text-slate-500">
+              Available in {withdrawWallet.name}:{" "}
+              <strong className="text-slate-900">{formatNaira(withdrawWallet.balanceKobo)}</strong>
+            </p>
+            <div>
+              <Label htmlFor="withdraw-naira">Amount to Move (₦ Naira)</Label>
+              <Input
+                id="withdraw-naira"
+                type="number"
+                step="0.01"
+                min="0.01"
+                max={withdrawWallet.balanceKobo / 100}
+                value={withdrawAmountNaira}
+                onChange={(e) => setWithdrawAmountNaira(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setWithdrawWallet(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={withdrawFromSavings.isPending}>
+                {withdrawFromSavings.isPending ? "Moving..." : "Confirm Transfer"}
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </Modal>
     </div>
   );
 }

@@ -12,7 +12,8 @@ test.describe("PaySplit Full User Lifecycle E2E", () => {
     await page.getByLabel(/Last Name/i).fill("Balogun");
     await page.getByLabel(/Email/i).fill(uniqueEmail);
     await page.getByLabel(/Phone Number/i).fill("08012345678");
-    await page.getByLabel(/Password/i).fill("SecurePass123");
+    await page.getByLabel(/^Password$/i).fill("SecurePass123");
+    await page.getByLabel(/Confirm Password/i).fill("SecurePass123");
     await page.getByRole("button", { name: /Create account/i }).click();
 
     // 1b. Complete 6-digit Email OTP verification

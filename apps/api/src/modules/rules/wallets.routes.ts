@@ -1,12 +1,18 @@
 import { Router } from "express";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
+import { z } from "zod";
 import { createWalletSchema, updateWalletSchema } from "@paysplit/shared";
 import type { Database } from "../../db/client.js";
 import { wallets } from "../../db/schema.js";
 import { createRequireAuth, type AuthenticatedRequest } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import { BadRequestError, NotFoundError } from "../../lib/errors.js";
+import { transferBetweenWalletsInTx } from "../payments/ledger.service.js";
+
+const withdrawWalletSchema = z.object({
+  amountKobo: z.number().int().positive("Withdrawal amount must be positive"),
+});
 
 function toWalletDto(w: typeof wallets.$inferSelect) {
   return {
@@ -116,6 +122,63 @@ export function createWalletsRouter(db: Database): Router {
       next(err);
     }
   });
+
+  // Move funds from a SAVINGS wallet back to the primary COLLECTION wallet (double-entry ACID)
+  router.post(
+    "/:id/withdraw",
+    validateBody(withdrawWalletSchema),
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const userId = req.user!.id;
+        const walletId = String(req.params.id);
+        const amountKobo = req.body.amountKobo as number;
+
+        const [source] = await db
+          .select()
+          .from(wallets)
+          .where(and(eq(wallets.id, walletId), eq(wallets.userId, userId)))
+          .limit(1);
+
+        if (!source) {
+          throw new NotFoundError("Wallet not found");
+        }
+        if (source.type !== "SAVINGS") {
+          throw new BadRequestError("Only savings wallets can withdraw to the collection wallet");
+        }
+
+        const [collection] = await db
+          .select()
+          .from(wallets)
+          .where(and(eq(wallets.userId, userId), eq(wallets.type, "COLLECTION")))
+          .limit(1);
+
+        if (!collection) {
+          throw new NotFoundError("Primary collection wallet not found");
+        }
+
+        const ref = uuidv4();
+        const result = await db.transaction(async (tx) =>
+          transferBetweenWalletsInTx(tx, {
+            userId,
+            fromWalletId: source.id,
+            toWalletId: collection.id,
+            amountKobo,
+            debitReference: `wallet_withdraw_debit:${ref}`,
+            creditReference: `wallet_withdraw_credit:${ref}`,
+            description: `Withdrawal from ${source.name} to Salary Collection Wallet`,
+          }),
+        );
+
+        res.json({
+          withdrawnKobo: amountKobo,
+          savingsBalanceAfterKobo: result.debit.balanceAfterKobo,
+          collectionBalanceAfterKobo: result.credit.balanceAfterKobo,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   return router;
 }

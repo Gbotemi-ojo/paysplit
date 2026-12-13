@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
@@ -26,6 +27,7 @@ const navItems = [
   { to: "/wallets", label: "Wallets & Beneficiaries", icon: Wallet, end: false },
   { to: "/history", label: "History & Receipts", icon: History, end: false },
   { to: "/kyc", label: "KYC Verification", icon: ShieldCheck, end: false },
+  { to: "/settings", label: "Settings", icon: Settings, end: false },
 ];
 
 export function AppShell() {

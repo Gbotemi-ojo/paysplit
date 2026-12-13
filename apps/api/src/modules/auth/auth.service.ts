@@ -401,6 +401,41 @@ export class AuthService {
     return toUserProfile(user);
   }
 
+  async updateProfile(
+    userId: string,
+    input: { firstName?: string; lastName?: string; phone?: string | null },
+  ): Promise<UserProfile> {
+    await this.db
+      .update(users)
+      .set({
+        ...(input.firstName !== undefined ? { firstName: input.firstName } : {}),
+        ...(input.lastName !== undefined ? { lastName: input.lastName } : {}),
+        ...(input.phone !== undefined ? { phone: input.phone } : {}),
+      })
+      .where(eq(users.id, userId));
+
+    return this.getProfile(userId);
+  }
+
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    const [user] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (!user) {
+      throw new UnauthorizedError("User not found");
+    }
+
+    const valid = await verifyPassword(user.passwordHash, currentPassword);
+    if (!valid) {
+      throw new BadRequestError("Current password is incorrect", "INVALID_CURRENT_PASSWORD");
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    await this.db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+  }
+
   async requestPasswordReset(email: string): Promise<{ resetToken?: string }> {
     const normalizedEmail = email.toLowerCase();
     const [user] = await this.db
