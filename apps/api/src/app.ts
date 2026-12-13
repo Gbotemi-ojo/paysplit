@@ -21,6 +21,7 @@ import { createWalletsRouter } from "./modules/rules/wallets.routes.js";
 import { createBeneficiariesRouter } from "./modules/rules/beneficiaries.routes.js";
 import { createSplitRulesRouter } from "./modules/rules/splitRules.routes.js";
 import { SplitEngineService } from "./modules/engine/splitEngine.service.js";
+import { runDueScheduledSplits } from "./modules/engine/scheduler.js";
 import {
   createLedgerAndScheduleRouter,
   createSplitRunsRouter,
@@ -136,9 +137,27 @@ export function createApp(deps: AppDependencies = {}): Express {
     res.json({
       status: "ok",
       service: "paysplit-api",
+      database: "postgresql",
       environment: env.NODE_ENV,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Vercel Cron / External Scheduler endpoint for automated pay-cycle splits
+  app.get("/api/v1/cron/pay-cycles", async (req, res, next) => {
+    try {
+      if (env.CRON_SECRET) {
+        const auth = req.headers.authorization;
+        if (auth !== `Bearer ${env.CRON_SECRET}`) {
+          res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Invalid cron secret" } });
+          return;
+        }
+      }
+      const summary = await runDueScheduledSplits(db, splitEngine);
+      res.json({ ok: true, ...summary, ranAt: new Date().toISOString() });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.use("/api/v1/auth", createAuthRouter(db, emailService));

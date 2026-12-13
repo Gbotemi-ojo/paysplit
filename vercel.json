@@ -1,0 +1,27 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "corepack pnpm install",
+  "buildCommand": "corepack pnpm --filter @paysplit/shared build && corepack pnpm --filter @paysplit/api build && corepack pnpm --filter @paysplit/web build",
+  "outputDirectory": "apps/web/dist",
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "{apps/api/dist/**,packages/shared/dist/**}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/v1/cron/pay-cycles",
+      "schedule": "0 8 * * *"
+    }
+  ]
+}
