@@ -5,14 +5,21 @@ import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
 import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
+import { getDb, type Database } from "./db/client.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import { createAuthRouter } from "./modules/auth/auth.routes.js";
 
 export interface RawBodyRequest extends Request {
   rawBody?: string;
 }
 
-export function createApp(): Express {
+export interface AppDependencies {
+  db?: Database;
+}
+
+export function createApp(deps: AppDependencies = {}): Express {
+  const db = deps.db ?? getDb();
   const app = express();
 
   app.set("trust proxy", 1);
@@ -55,6 +62,8 @@ export function createApp(): Express {
       timestamp: new Date().toISOString(),
     });
   });
+
+  app.use("/api/v1/auth", createAuthRouter(db));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
