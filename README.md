@@ -1,0 +1,90 @@
+# PaySplit
+
+**PaySplit** is a full-stack Nigerian salary automation platform that routes incoming paychecks into goal-based **Savings Wallets** and external bank **Beneficiaries** using user-defined fixed-amount and percentage split rules, backed by integer kobo math, an immutable double-entry MySQL ledger, Dojah Sandbox KYC, HePaid Sandbox virtual collection accounts/payouts, and ZeptoMail SMTP notifications.
+
+---
+
+## Monorepo Layout
+
+```text
+paysplit/
+├── packages/shared/   # @paysplit/shared — integer kobo math, split allocation engine, Zod schemas
+├── apps/api/          # @paysplit/api — Express + TypeScript + Drizzle ORM (MySQL 8) + Pino + Cron
+├── apps/web/          # @paysplit/web — React 19 + Vite + Tailwind CSS + TanStack Query + Recharts
+├── e2e/               # Playwright end-to-end tests
+├── docker-compose.yml # Local MySQL 8.4 (provisions `paysplit` and `paysplit_test`)
+├── SPEC.md            # Complete system specification
+├── PLAN.md            # 24-milestone execution & commit plan
+└── ARCHITECTURE_AND_TOOL_CHOICES.md
+```
+
+---
+
+## Quick Start
+
+### 1. Prerequisites
+- Node.js `>= 22` (`corepack` enabled for `pnpm`)
+- Docker Desktop (for local MySQL 8.4) or a local MySQL 8 server
+
+### 2. Environment Setup
+Copy `.env.example` to `.env` and populate your sandbox credentials (**never commit `.env`**):
+
+```bash
+cp .env.example .env
+```
+
+Key Dojah Sandbox credentials (from Dojah Dashboard → **Sandbox mode → Developers → Configuration → My Apps**):
+```env
+DOJAH_BASE_URL=https://sandbox.dojah.io
+DOJAH_APP_ID=your_sandbox_app_id
+DOJAH_PUBLIC_KEY=your_sandbox_public_key
+DOJAH_SECRET_KEY=your_sandbox_secret_key
+```
+
+### 3. Start MySQL 8.4 & Run Migrations
+```bash
+docker compose up -d mysql
+corepack pnpm install
+corepack pnpm --filter @paysplit/shared build
+corepack pnpm db:migrate
+```
+
+### 4. Run Development Servers
+```bash
+corepack pnpm dev
+```
+- **API:** `http://localhost:4000` (health check: `GET /api/v1/health`)
+- **Web App:** `http://localhost:5173`
+
+---
+
+## Dojah Sandbox Testing Reference
+
+- **Base URL:** `https://sandbox.dojah.io`
+- **Auth Headers:** `AppId: <DOJAH_APP_ID>` and `Authorization: <DOJAH_SECRET_KEY>` *(raw secret key — no `Bearer` prefix)*
+- **Official Sandbox Test Values:**
+  - Test NIN: `70123456789`
+  - Test BVN: `22222222222`
+- **PII Protection:** Raw NIN/BVN strings are encrypted at rest with **AES-256-GCM** (`KYC_ENCRYPTION_KEY`), HMAC-SHA256 hashed for duplicate checks, and masked (`701*****789`, `222*****222`) in API responses and logs.
+- **KYC Gate:** Unverified users can create wallets, beneficiaries, and split rules, but `POST /api/v1/split-runs/execute`, `POST /api/v1/split-runs/:id/retry`, and `POST /api/v1/beneficiaries/:id/payout` return **`403 KYC_NOT_VERIFIED`** until `user.kycStatus === "VERIFIED"`.
+
+---
+
+## Verification & Test Commands
+
+```bash
+# Build all workspaces
+corepack pnpm build
+
+# Typecheck all workspaces
+corepack pnpm typecheck
+
+# Lint entire monorepo
+corepack pnpm lint
+
+# Run all unit, MySQL integration, and frontend RTL/MSW component tests
+corepack pnpm test
+
+# Run Playwright E2E suite (ensure Playwright browsers are installed via `pnpm exec playwright install chromium`)
+corepack pnpm test:e2e
+```
