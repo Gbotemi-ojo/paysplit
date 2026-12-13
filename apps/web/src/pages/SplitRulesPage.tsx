@@ -251,7 +251,7 @@ export function SplitRulesPage() {
                   <Input
                     id="rule-value"
                     type="number"
-                    step={allocationType === "PERCENTAGE" ? "0.01" : "1"}
+                    step="0.01"
                     min="0.01"
                     max={allocationType === "PERCENTAGE" ? "100" : undefined}
                     value={amountInput}

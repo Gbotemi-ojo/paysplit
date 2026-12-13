@@ -6,11 +6,13 @@ import {
   History,
   LayoutDashboard,
   LogOut,
+  Menu,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Split,
   Wallet,
+  X,
 } from "lucide-react";
 import type { NotificationDto } from "@paysplit/shared";
 import { useAuth } from "../../context/AuthContext";
@@ -31,6 +33,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [notifOpen, setNotifOpen] = React.useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
   const notifQuery = useQuery({
     queryKey: ["notifications"],
@@ -119,24 +122,15 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-sm lg:px-8">
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Toggle navigation menu"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
             <span className="font-bold text-slate-900 lg:hidden">PaySplit</span>
-            <div className="hidden items-center gap-2 lg:flex">
-              {navItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) =>
-                    cn(
-                      "rounded-md px-2.5 py-1 text-xs font-medium lg:hidden",
-                      isActive ? "bg-emerald-50 text-emerald-700" : "text-slate-600",
-                    )
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </div>
           </div>
 
           <div className="flex items-center gap-3">
@@ -212,6 +206,38 @@ export function AppShell() {
             </div>
           </div>
         </header>
+
+        {mobileMenuOpen ? (
+          <nav
+            aria-label="Mobile navigation"
+            className="no-print border-b border-slate-200 bg-slate-950 px-4 py-3 text-slate-200 lg:hidden"
+          >
+            <div className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium",
+                        isActive
+                          ? "bg-emerald-500/15 text-emerald-400"
+                          : "text-slate-300 hover:bg-slate-900 hover:text-white",
+                      )
+                    }
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          </nav>
+        ) : null}
 
         {/* Unverified KYC Gate Banner */}
         {user && user.kycStatus !== "VERIFIED" ? (
