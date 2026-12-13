@@ -25,7 +25,10 @@ import {
   createLedgerAndScheduleRouter,
   createSplitRunsRouter,
 } from "./modules/engine/splitRuns.routes.js";
-import { buildSplitRunIdempotencyKey } from "@paysplit/shared";
+import { EmailService } from "./modules/notifications/email.service.js";
+import { NotificationsService } from "./modules/notifications/notifications.service.js";
+import { createNotificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { buildSplitRunIdempotencyKey, formatNaira } from "@paysplit/shared";
 
 export interface RawBodyRequest extends Request {
   rawBody?: string;
@@ -35,14 +38,51 @@ export interface AppDependencies {
   db?: Database;
   kycProvider?: KycProvider;
   paymentProvider?: PaymentProvider;
+  emailService?: EmailService;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
   const db = deps.db ?? getDb();
   const kycProvider = deps.kycProvider ?? new DojahKycProvider();
   const paymentProvider = deps.paymentProvider ?? createDefaultPaymentProvider();
-  const splitEngine = new SplitEngineService(db, paymentProvider);
+  const notificationsService = new NotificationsService(db, deps.emailService ?? new EmailService());
+
+  const splitEngine = new SplitEngineService(db, paymentProvider, {
+    onSplitCompleted: async (event) => {
+      await notificationsService.notify({
+        userId: event.userId,
+        type: "SPLIT_COMPLETED",
+        title:
+          event.status === "COMPLETED"
+            ? "Salary Split Completed"
+            : "Salary Split Finished with Partial Failures",
+        message: `Processed ${formatNaira(event.totalInputKobo)}: ${formatNaira(event.totalAllocatedKobo)} allocated (${event.succeededCount} succeeded, ${event.failedCount} failed) and ${formatNaira(event.remainderKobo)} retained in your collection wallet.`,
+        highlight: `Total Split: ${formatNaira(event.totalAllocatedKobo)} • Status: ${event.status}`,
+        metadata: { splitRunId: event.splitRunId, status: event.status },
+      });
+    },
+    onTransferFailed: async (event) => {
+      await notificationsService.notify({
+        userId: event.userId,
+        type: "TRANSFER_FAILED",
+        title: "Beneficiary Transfer Failed",
+        message: `Transfer of ${formatNaira(event.amountKobo)} to ${event.destinationLabel} failed (${event.reason}). Funds were returned to your collection wallet and can be retried.`,
+        highlight: `Failed Leg: ${event.destinationLabel} (${formatNaira(event.amountKobo)})`,
+        metadata: { splitRunId: event.splitRunId, splitLegId: event.splitLegId },
+      });
+    },
+  });
+
   const paymentsService = new PaymentsService(db, paymentProvider, async (event) => {
+    await notificationsService.notify({
+      userId: event.userId,
+      type: "PAYIN_RECEIVED",
+      title: "Salary Pay-In Received",
+      message: `Your PaySplit collection account received ${formatNaira(event.amountKobo)} from ${event.senderName}.`,
+      highlight: `+${formatNaira(event.amountKobo)} credited (Ref: ${event.reference})`,
+      metadata: { reference: event.reference, amountKobo: event.amountKobo },
+    });
+
     const shouldAutoSplit =
       (event.forceAutoSplit ?? event.autoSplitEnabled) && event.kycStatus === "VERIFIED";
     if (!shouldAutoSplit) return;
@@ -101,13 +141,29 @@ export function createApp(deps: AppDependencies = {}): Express {
   });
 
   app.use("/api/v1/auth", createAuthRouter(db));
-  app.use("/api/v1/kyc", createKycRouter(db, kycProvider));
+  app.use(
+    "/api/v1/kyc",
+    createKycRouter(db, kycProvider, async (event) => {
+      await notificationsService.notify({
+        userId: event.userId,
+        type: "KYC_UPDATED",
+        title: event.status === "VERIFIED" ? "KYC Verification Approved" : "KYC Status Updated",
+        message:
+          event.status === "VERIFIED"
+            ? `Your identity (${event.verifiedName ?? "verified holder"}) has been approved via Dojah. Split executions and payouts are now unlocked.`
+            : `Your KYC verification status changed to ${event.status}.${event.rejectionReason ? ` Reason: ${event.rejectionReason}` : ""}`,
+        highlight: `KYC Status: ${event.status}`,
+        metadata: { status: event.status },
+      });
+    }),
+  );
   app.use("/api/v1/payments", createPaymentsRouter(db, paymentsService));
   app.use("/api/v1/webhooks", createWebhooksRouter(paymentProvider, paymentsService));
   app.use("/api/v1/wallets", createWalletsRouter(db));
   app.use("/api/v1/beneficiaries", createBeneficiariesRouter(db, paymentsService));
   app.use("/api/v1/split-rules", createSplitRulesRouter(db));
   app.use("/api/v1/split-runs", createSplitRunsRouter(db, splitEngine));
+  app.use("/api/v1/notifications", createNotificationsRouter(db, notificationsService));
   app.use("/api/v1", createLedgerAndScheduleRouter(db, splitEngine));
 
   app.use(notFoundHandler);
