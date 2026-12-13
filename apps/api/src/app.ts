@@ -9,6 +9,9 @@ import { getDb, type Database } from "./db/client.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { createAuthRouter } from "./modules/auth/auth.routes.js";
+import { DojahKycProvider } from "./modules/kyc/dojah.provider.js";
+import type { KycProvider } from "./modules/kyc/kyc.provider.js";
+import { createKycRouter } from "./modules/kyc/kyc.routes.js";
 
 export interface RawBodyRequest extends Request {
   rawBody?: string;
@@ -16,10 +19,12 @@ export interface RawBodyRequest extends Request {
 
 export interface AppDependencies {
   db?: Database;
+  kycProvider?: KycProvider;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
   const db = deps.db ?? getDb();
+  const kycProvider = deps.kycProvider ?? new DojahKycProvider();
   const app = express();
 
   app.set("trust proxy", 1);
@@ -64,6 +69,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   });
 
   app.use("/api/v1/auth", createAuthRouter(db));
+  app.use("/api/v1/kyc", createKycRouter(db, kycProvider));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
