@@ -17,6 +17,9 @@ import type { PaymentProvider } from "./modules/payments/payment.provider.js";
 import { PaymentsService } from "./modules/payments/payments.service.js";
 import { createPaymentsRouter } from "./modules/payments/payments.routes.js";
 import { createWebhooksRouter } from "./modules/payments/webhooks.routes.js";
+import { createWalletsRouter } from "./modules/rules/wallets.routes.js";
+import { createBeneficiariesRouter } from "./modules/rules/beneficiaries.routes.js";
+import { createSplitRulesRouter } from "./modules/rules/splitRules.routes.js";
 
 export interface RawBodyRequest extends Request {
   rawBody?: string;
@@ -80,6 +83,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use("/api/v1/kyc", createKycRouter(db, kycProvider));
   app.use("/api/v1/payments", createPaymentsRouter(db, paymentsService));
   app.use("/api/v1/webhooks", createWebhooksRouter(paymentProvider, paymentsService));
+  app.use("/api/v1/wallets", createWalletsRouter(db));
+  app.use("/api/v1/beneficiaries", createBeneficiariesRouter(db, paymentsService));
+  app.use("/api/v1/split-rules", createSplitRulesRouter(db));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
