@@ -40,6 +40,11 @@ export const users = mysqlTable(
     virtualAccountBank: varchar("virtual_account_bank", { length: 120 }),
     virtualAccountName: varchar("virtual_account_name", { length: 160 }),
     virtualAccountRef: varchar("virtual_account_ref", { length: 120 }),
+    emailVerifiedAt: datetime("email_verified_at"),
+    emailOtpHash: varchar("email_otp_hash", { length: 64 }),
+    emailOtpExpiresAt: datetime("email_otp_expires_at"),
+    emailOtpLastSentAt: datetime("email_otp_last_sent_at"),
+    emailOtpAttempts: int("email_otp_attempts").notNull().default(0),
     passwordResetTokenHash: varchar("password_reset_token_hash", { length: 64 }),
     passwordResetExpiresAt: datetime("password_reset_expires_at"),
     createdAt: datetime("created_at")

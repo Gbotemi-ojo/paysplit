@@ -18,6 +18,11 @@ export const CORE_SCHEMA_STATEMENTS: string[] = [
     virtual_account_bank VARCHAR(120) NULL,
     virtual_account_name VARCHAR(160) NULL,
     virtual_account_ref VARCHAR(120) NULL,
+    email_verified_at DATETIME NULL,
+    email_otp_hash VARCHAR(64) NULL,
+    email_otp_expires_at DATETIME NULL,
+    email_otp_last_sent_at DATETIME NULL,
+    email_otp_attempts INT NOT NULL DEFAULT 0,
     password_reset_token_hash VARCHAR(64) NULL,
     password_reset_expires_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -220,6 +225,23 @@ export const CORE_SCHEMA_STATEMENTS: string[] = [
 export async function ensureSchema(pool: mysql.Pool): Promise<void> {
   for (const statement of CORE_SCHEMA_STATEMENTS) {
     await pool.query(statement);
+  }
+
+  // Idempotent additive column migrations for existing databases
+  const additiveColumns: Array<{ column: string; ddl: string }> = [
+    { column: "email_verified_at", ddl: "ADD COLUMN email_verified_at DATETIME NULL AFTER virtual_account_ref" },
+    { column: "email_otp_hash", ddl: "ADD COLUMN email_otp_hash VARCHAR(64) NULL AFTER email_verified_at" },
+    { column: "email_otp_expires_at", ddl: "ADD COLUMN email_otp_expires_at DATETIME NULL AFTER email_otp_hash" },
+    { column: "email_otp_last_sent_at", ddl: "ADD COLUMN email_otp_last_sent_at DATETIME NULL AFTER email_otp_expires_at" },
+    { column: "email_otp_attempts", ddl: "ADD COLUMN email_otp_attempts INT NOT NULL DEFAULT 0 AFTER email_otp_last_sent_at" },
+  ];
+
+  const [rows] = await pool.query("SHOW COLUMNS FROM users");
+  const existingCols = new Set((rows as Array<{ Field: string }>).map((r) => r.Field));
+  for (const col of additiveColumns) {
+    if (!existingCols.has(col.column)) {
+      await pool.query(`ALTER TABLE users ${col.ddl}`);
+    }
   }
 }
 

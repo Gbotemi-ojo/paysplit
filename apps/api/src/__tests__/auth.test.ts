@@ -115,4 +115,40 @@ describe("Auth API integration tests", () => {
       .send({ email: payload.email, password: "NewPassword456" });
     expect(newLoginRes.status).toBe(200);
   });
+
+  it("sends a 6-digit email OTP on signup, rejects wrong OTP, enforces resend cooldown, and verifies email", async () => {
+    const app = createApp({ db: conn.db });
+    const { agent, res: signupRes } = await createAuthenticatedAgent(app, {
+      email: "otp-user@paysplit.ng",
+    });
+
+    expect(signupRes.status).toBe(201);
+    expect(signupRes.body.user.emailVerified).toBe(false);
+    expect(signupRes.body.otpSent).toBe(true);
+    expect(signupRes.body.devOtpPreview).toMatch(/^\d{6}$/);
+
+    // Wrong OTP fails with 400
+    const badOtpRes = await agent.post("/api/v1/auth/verify-email").send({
+      email: "otp-user@paysplit.ng",
+      otp: "000000",
+    });
+    expect(badOtpRes.status).toBe(400);
+    expect(badOtpRes.body.error.code).toBe("INVALID_OTP");
+
+    // Immediate resend hits 60-second cooldown (429)
+    const cooldownRes = await agent.post("/api/v1/auth/resend-otp").send({
+      email: "otp-user@paysplit.ng",
+    });
+    expect(cooldownRes.status).toBe(429);
+    expect(cooldownRes.body.error.code).toBe("OTP_COOLDOWN");
+
+    // Correct 6-digit OTP verifies email cleanly
+    const verifyRes = await agent.post("/api/v1/auth/verify-email").send({
+      email: "otp-user@paysplit.ng",
+      otp: signupRes.body.devOtpPreview,
+    });
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.body.verified).toBe(true);
+    expect(verifyRes.body.user.emailVerified).toBe(true);
+  });
 });

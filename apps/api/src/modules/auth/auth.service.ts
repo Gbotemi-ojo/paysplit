@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import { v4 as uuidv4 } from "uuid";
@@ -9,9 +10,19 @@ import {
   generateRandomToken,
   hashPassword,
   sha256Hex,
+  timingSafeEqualHex,
   verifyPassword,
 } from "../../lib/crypto.js";
-import { BadRequestError, ConflictError, UnauthorizedError } from "../../lib/errors.js";
+import { AppError, BadRequestError, ConflictError, UnauthorizedError } from "../../lib/errors.js";
+import { EmailService } from "../notifications/email.service.js";
+
+const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
+const OTP_MAX_ATTEMPTS = 5;
+
+function generateSixDigitOtp(): string {
+  return String(crypto.randomInt(100_000, 1_000_000));
+}
 
 export interface AuthTokenPayload {
   sub: string;
@@ -29,12 +40,15 @@ export interface AuthResult {
   user: UserProfile;
   accessToken: string;
   refreshToken: string;
+  otpSent?: boolean;
+  devOtpPreview?: string;
 }
 
 export function toUserProfile(row: typeof users.$inferSelect): UserProfile {
   return {
     id: row.id,
     email: row.email,
+    emailVerified: Boolean(row.emailVerifiedAt),
     firstName: row.firstName,
     lastName: row.lastName,
     phone: row.phone ?? null,
@@ -98,7 +112,10 @@ export function verifyRefreshToken(token: string): AuthTokenPayload {
 }
 
 export class AuthService {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly emailService: EmailService = new EmailService(),
+  ) {}
 
   async signup(
     input: {
@@ -124,6 +141,9 @@ export class AuthService {
     const passwordHash = await hashPassword(input.password);
     const userId = uuidv4();
     const collectionWalletId = uuidv4();
+    const otp = generateSixDigitOtp();
+    const now = new Date();
+    const otpExpiresAt = new Date(now.getTime() + OTP_EXPIRY_MS);
 
     await this.db.transaction(async (tx) => {
       await tx.insert(users).values({
@@ -134,6 +154,10 @@ export class AuthService {
         lastName: input.lastName,
         phone: input.phone ?? null,
         kycStatus: "UNVERIFIED",
+        emailOtpHash: sha256Hex(otp),
+        emailOtpExpiresAt: otpExpiresAt,
+        emailOtpLastSentAt: now,
+        emailOtpAttempts: 0,
       });
 
       await tx.insert(wallets).values({
@@ -147,15 +171,149 @@ export class AuthService {
       });
     });
 
+    await this.emailService.sendTransactional({
+      to: normalizedEmail,
+      subject: "Verify your PaySplit email address",
+      title: `Welcome to PaySplit, ${input.firstName}!`,
+      bodyText:
+        "Use the 6-digit verification code below to verify your email address. This code expires in 10 minutes.",
+      highlight: `Your PaySplit OTP Code: ${otp}`,
+    });
+
     const [created] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!created) {
       throw new Error("Failed to load newly created user");
     }
 
     const tokens = await this.issueSessionTokens(created.id, created.email, ctx);
+    const exposeDevPreview = !this.emailService.isRealSmtpEnabled && env.NODE_ENV !== "production";
     return {
       user: toUserProfile(created),
       ...tokens,
+      otpSent: true,
+      ...(exposeDevPreview ? { devOtpPreview: otp } : {}),
+    };
+  }
+
+  async verifyEmailOtp(
+    email: string,
+    otp: string,
+    ctx: SessionContext = {},
+  ): Promise<AuthResult> {
+    const normalizedEmail = email.toLowerCase();
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.email, normalizedEmail))
+      .limit(1);
+
+    if (!user) {
+      throw new BadRequestError("Invalid verification code or email", "INVALID_OTP");
+    }
+
+    if (user.emailVerifiedAt) {
+      const tokens = await this.issueSessionTokens(user.id, user.email, ctx);
+      return { user: toUserProfile(user), ...tokens };
+    }
+
+    if (user.emailOtpAttempts >= OTP_MAX_ATTEMPTS) {
+      throw new AppError(
+        429,
+        "OTP_MAX_ATTEMPTS",
+        "Too many failed verification attempts. Please request a new OTP code.",
+      );
+    }
+
+    const now = new Date();
+    if (!user.emailOtpHash || !user.emailOtpExpiresAt || user.emailOtpExpiresAt <= now) {
+      throw new BadRequestError(
+        "Verification code has expired. Please request a new OTP.",
+        "OTP_EXPIRED",
+      );
+    }
+
+    const candidateHash = sha256Hex(otp.trim());
+    if (!timingSafeEqualHex(user.emailOtpHash, candidateHash)) {
+      await this.db
+        .update(users)
+        .set({ emailOtpAttempts: user.emailOtpAttempts + 1 })
+        .where(eq(users.id, user.id));
+      throw new BadRequestError("Incorrect 6-digit verification code", "INVALID_OTP");
+    }
+
+    await this.db
+      .update(users)
+      .set({
+        emailVerifiedAt: now,
+        emailOtpHash: null,
+        emailOtpExpiresAt: null,
+        emailOtpAttempts: 0,
+      })
+      .where(eq(users.id, user.id));
+
+    const [updated] = await this.db.select().from(users).where(eq(users.id, user.id)).limit(1);
+    const tokens = await this.issueSessionTokens(updated!.id, updated!.email, ctx);
+    return {
+      user: toUserProfile(updated!),
+      ...tokens,
+    };
+  }
+
+  async resendEmailOtp(email: string): Promise<{
+    sent: boolean;
+    cooldownSeconds: number;
+    devOtpPreview?: string;
+  }> {
+    const normalizedEmail = email.toLowerCase();
+    const [user] = await this.db
+      .select()
+      .from(users)
+      .where(eq(users.email, normalizedEmail))
+      .limit(1);
+
+    if (!user || user.emailVerifiedAt) {
+      return { sent: true, cooldownSeconds: 60 };
+    }
+
+    const now = new Date();
+    if (user.emailOtpLastSentAt) {
+      const elapsedMs = now.getTime() - user.emailOtpLastSentAt.getTime();
+      if (elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000);
+        throw new AppError(
+          429,
+          "OTP_COOLDOWN",
+          `Please wait ${retryAfterSeconds}s before requesting another OTP code.`,
+          { retryAfterSeconds },
+        );
+      }
+    }
+
+    const otp = generateSixDigitOtp();
+    await this.db
+      .update(users)
+      .set({
+        emailOtpHash: sha256Hex(otp),
+        emailOtpExpiresAt: new Date(now.getTime() + OTP_EXPIRY_MS),
+        emailOtpLastSentAt: now,
+        emailOtpAttempts: 0,
+      })
+      .where(eq(users.id, user.id));
+
+    await this.emailService.sendTransactional({
+      to: normalizedEmail,
+      subject: "Your new PaySplit verification code",
+      title: "New Email Verification Code",
+      bodyText:
+        "Use the 6-digit code below to verify your PaySplit account. This code expires in 10 minutes.",
+      highlight: `Your PaySplit OTP Code: ${otp}`,
+    });
+
+    const exposeDevPreview = !this.emailService.isRealSmtpEnabled && env.NODE_ENV !== "production";
+    return {
+      sent: true,
+      cooldownSeconds: 60,
+      ...(exposeDevPreview ? { devOtpPreview: otp } : {}),
     };
   }
 
@@ -268,7 +426,16 @@ export class AuthService {
       })
       .where(eq(users.id, user.id));
 
-    return { resetToken };
+    await this.emailService.sendTransactional({
+      to: normalizedEmail,
+      subject: "Reset your PaySplit password",
+      title: "Password Reset Request",
+      bodyText: `Use the reset token or open ${env.APP_URL}/reset-password?token=${resetToken} within 30 minutes to set a new password.`,
+      highlight: `Reset Token: ${resetToken}`,
+    });
+
+    const exposeDevPreview = !this.emailService.isRealSmtpEnabled && env.NODE_ENV !== "production";
+    return exposeDevPreview ? { resetToken } : {};
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {

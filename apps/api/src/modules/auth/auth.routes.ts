@@ -2,8 +2,10 @@ import { Router } from "express";
 import {
   forgotPasswordSchema,
   loginSchema,
+  resendEmailOtpSchema,
   resetPasswordSchema,
   signupSchema,
+  verifyEmailOtpSchema,
 } from "@paysplit/shared";
 import type { Database } from "../../db/client.js";
 import {
@@ -15,12 +17,12 @@ import {
 } from "../../middleware/auth.js";
 import { validateBody } from "../../middleware/validate.js";
 import { UnauthorizedError } from "../../lib/errors.js";
-import { env } from "../../config/env.js";
+import type { EmailService } from "../notifications/email.service.js";
 import { AuthService } from "./auth.service.js";
 
-export function createAuthRouter(db: Database): Router {
+export function createAuthRouter(db: Database, emailService?: EmailService): Router {
   const router = Router();
-  const authService = new AuthService(db);
+  const authService = new AuthService(db, emailService);
   const requireAuth = createRequireAuth(db);
 
   router.post("/signup", validateBody(signupSchema), async (req, res, next) => {
@@ -30,7 +32,33 @@ export function createAuthRouter(db: Database): Router {
         ipAddress: req.ip,
       });
       setAuthCookies(res, result.accessToken, result.refreshToken);
-      res.status(201).json({ user: result.user });
+      res.status(201).json({
+        user: result.user,
+        otpSent: Boolean(result.otpSent),
+        ...(result.devOtpPreview ? { devOtpPreview: result.devOtpPreview } : {}),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/verify-email", validateBody(verifyEmailOtpSchema), async (req, res, next) => {
+    try {
+      const result = await authService.verifyEmailOtp(req.body.email, req.body.otp, {
+        userAgent: req.headers["user-agent"],
+        ipAddress: req.ip,
+      });
+      setAuthCookies(res, result.accessToken, result.refreshToken);
+      res.json({ user: result.user, verified: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/resend-otp", validateBody(resendEmailOtpSchema), async (req, res, next) => {
+    try {
+      const result = await authService.resendEmailOtp(req.body.email);
+      res.json(result);
     } catch (err) {
       next(err);
     }
@@ -91,7 +119,7 @@ export function createAuthRouter(db: Database): Router {
       const result = await authService.requestPasswordReset(req.body.email);
       res.json({
         message: "If an account exists for that email, a password reset link has been sent.",
-        ...(env.NODE_ENV === "test" && result.resetToken ? { resetToken: result.resetToken } : {}),
+        ...(result.resetToken ? { resetToken: result.resetToken } : {}),
       });
     } catch (err) {
       next(err);

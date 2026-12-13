@@ -43,6 +43,18 @@ export const resetPasswordSchema = z.object({
     .regex(/[0-9]/, "Password must contain at least one number"),
 });
 
+export const verifyEmailOtpSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address"),
+  otp: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "OTP must be a 6-digit numeric code"),
+});
+
+export const resendEmailOtpSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address"),
+});
+
 export const ninSchema = z
   .string()
   .trim()

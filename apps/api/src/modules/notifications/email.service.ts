@@ -13,6 +13,7 @@ export interface SendEmailInput {
 export class EmailService {
   private readonly transporter: Transporter;
   private readonly fromAddress: string;
+  public readonly isRealSmtpEnabled: boolean;
   public readonly sentLog: SendEmailInput[] = [];
 
   constructor() {
@@ -20,6 +21,7 @@ export class EmailService {
     const hasRealSmtp =
       env.NODE_ENV !== "test" &&
       Boolean(env.SMTP_USER && env.SMTP_PASS && !env.SMTP_PASS.startsWith("your_"));
+    this.isRealSmtpEnabled = hasRealSmtp;
 
     if (hasRealSmtp) {
       this.transporter = nodemailer.createTransport({

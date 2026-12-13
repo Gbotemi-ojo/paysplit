@@ -45,7 +45,8 @@ export function createApp(deps: AppDependencies = {}): Express {
   const db = deps.db ?? getDb();
   const kycProvider = deps.kycProvider ?? new DojahKycProvider();
   const paymentProvider = deps.paymentProvider ?? createDefaultPaymentProvider();
-  const notificationsService = new NotificationsService(db, deps.emailService ?? new EmailService());
+  const emailService = deps.emailService ?? new EmailService();
+  const notificationsService = new NotificationsService(db, emailService);
 
   const splitEngine = new SplitEngineService(db, paymentProvider, {
     onSplitCompleted: async (event) => {
@@ -140,7 +141,7 @@ export function createApp(deps: AppDependencies = {}): Express {
     });
   });
 
-  app.use("/api/v1/auth", createAuthRouter(db));
+  app.use("/api/v1/auth", createAuthRouter(db, emailService));
   app.use(
     "/api/v1/kyc",
     createKycRouter(db, kycProvider, async (event) => {

@@ -51,6 +51,7 @@ export interface SplitAllocationResult {
 export interface UserProfile {
   id: string;
   email: string;
+  emailVerified: boolean;
   firstName: string;
   lastName: string;
   phone: string | null;
