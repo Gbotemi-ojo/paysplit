@@ -12,6 +12,11 @@ import { createAuthRouter } from "./modules/auth/auth.routes.js";
 import { DojahKycProvider } from "./modules/kyc/dojah.provider.js";
 import type { KycProvider } from "./modules/kyc/kyc.provider.js";
 import { createKycRouter } from "./modules/kyc/kyc.routes.js";
+import { createDefaultPaymentProvider } from "./modules/payments/hepaid.provider.js";
+import type { PaymentProvider } from "./modules/payments/payment.provider.js";
+import { PaymentsService } from "./modules/payments/payments.service.js";
+import { createPaymentsRouter } from "./modules/payments/payments.routes.js";
+import { createWebhooksRouter } from "./modules/payments/webhooks.routes.js";
 
 export interface RawBodyRequest extends Request {
   rawBody?: string;
@@ -20,11 +25,14 @@ export interface RawBodyRequest extends Request {
 export interface AppDependencies {
   db?: Database;
   kycProvider?: KycProvider;
+  paymentProvider?: PaymentProvider;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
   const db = deps.db ?? getDb();
   const kycProvider = deps.kycProvider ?? new DojahKycProvider();
+  const paymentProvider = deps.paymentProvider ?? createDefaultPaymentProvider();
+  const paymentsService = new PaymentsService(db, paymentProvider);
   const app = express();
 
   app.set("trust proxy", 1);
@@ -70,6 +78,8 @@ export function createApp(deps: AppDependencies = {}): Express {
 
   app.use("/api/v1/auth", createAuthRouter(db));
   app.use("/api/v1/kyc", createKycRouter(db, kycProvider));
+  app.use("/api/v1/payments", createPaymentsRouter(db, paymentsService));
+  app.use("/api/v1/webhooks", createWebhooksRouter(paymentProvider, paymentsService));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
