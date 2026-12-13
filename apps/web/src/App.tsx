@@ -2,6 +2,9 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import { AppShell } from "./components/layout/AppShell";
 import { Skeleton } from "./components/ui/primitives";
+import { LoginPage } from "./pages/LoginPage";
+import { SignupPage } from "./pages/SignupPage";
+import { KycPage } from "./pages/KycPage";
 
 function PlaceholderPage({ title }: { title: string }) {
   return (
@@ -30,8 +33,8 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 export function App() {
   return (
     <Routes>
-      <Route path="/login" element={<PlaceholderPage title="Sign In" />} />
-      <Route path="/signup" element={<PlaceholderPage title="Create Account" />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
       <Route
         path="/"
         element={
@@ -41,7 +44,7 @@ export function App() {
         }
       >
         <Route index element={<PlaceholderPage title="Dashboard" />} />
-        <Route path="kyc" element={<PlaceholderPage title="KYC Verification" />} />
+        <Route path="kyc" element={<KycPage />} />
         <Route path="rules" element={<PlaceholderPage title="Split Rules" />} />
         <Route path="wallets" element={<PlaceholderPage title="Wallets & Beneficiaries" />} />
         <Route path="history" element={<PlaceholderPage title="History & Receipts" />} />
