@@ -16,8 +16,9 @@ const envSchema = z.object({
   APP_URL: z.string().url().default("http://localhost:5173"),
   API_URL: z.string().url().default("http://localhost:4000"),
 
-  DATABASE_URL: z.string().default("mysql://root:password@127.0.0.1:3306/paysplit"),
-  TEST_DATABASE_URL: z.string().default("mysql://root:password@127.0.0.1:3306/paysplit_test"),
+  DATABASE_URL: z.string().default("postgresql://postgres:password@127.0.0.1:5433/paysplit"),
+  TEST_DATABASE_URL: z.string().default("postgresql://postgres:password@127.0.0.1:5433/paysplit_test"),
+  CRON_SECRET: z.string().default(""),
 
   JWT_ACCESS_SECRET: z
     .string()
@@ -75,7 +76,12 @@ const envSchema = z.object({
 export type AppEnv = z.infer<typeof envSchema>;
 
 export function loadEnv(overrides: Record<string, string | undefined> = {}): AppEnv {
-  return envSchema.parse({ ...process.env, ...overrides });
+  const merged = { ...process.env, ...overrides };
+  // Automatically support Vercel Neon/Supabase POSTGRES_URL when DATABASE_URL is unset
+  if (!merged.DATABASE_URL && merged.POSTGRES_URL) {
+    merged.DATABASE_URL = merged.POSTGRES_URL;
+  }
+  return envSchema.parse(merged);
 }
 
 export const env: AppEnv = loadEnv();

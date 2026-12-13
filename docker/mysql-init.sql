@@ -1,5 +1,0 @@
-CREATE DATABASE IF NOT EXISTS paysplit;
-CREATE DATABASE IF NOT EXISTS paysplit_test;
-GRANT ALL PRIVILEGES ON paysplit.* TO 'root'@'%';
-GRANT ALL PRIVILEGES ON paysplit_test.* TO 'root'@'%';
-FLUSH PRIVILEGES;

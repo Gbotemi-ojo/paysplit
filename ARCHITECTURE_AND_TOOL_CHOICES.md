@@ -7,7 +7,7 @@ flowchart LR
   Web["React 19 + Vite + Tailwind\n(apps/web)"] -->|"HttpOnly Cookies / JSON"| Api["Express + TypeScript API\n(apps/api)"]
   Shared["@paysplit/shared\n(Kobo Math + Zod Schemas)"] --> Web
   Shared --> Api
-  Api -->|"Drizzle ORM (mysql2)\nACID + FOR UPDATE"| MySQL[("MySQL 8.4\nBIGINT Kobo Ledger")]
+  Api -->|"Drizzle ORM (node-postgres)\nACID + FOR UPDATE"| Postgres[("PostgreSQL 16 / Neon\nBIGINT Kobo Ledger")]
   Api -->|"AppId + Raw Auth"| Dojah["Dojah Sandbox API\n(NIN, BVN, Liveness)"]
   Api -->|"Bearer + Idempotency-Key"| HePaid["HePaid Sandbox\n(Virtual Accounts + Payouts)"]
   HePaid -->|"HMAC-SHA256 Webhook"| Api
@@ -52,7 +52,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | Monorepo | `pnpm` workspaces | Fast disk-efficient linking; shares `@paysplit/shared` money math and Zod schemas identically between backend and frontend |
 | API Framework | Express + TypeScript + Zod + Pino | Minimal overhead, deterministic raw-body capture for webhook HMAC verification, structured JSON logging with built-in PII redaction |
-| ORM & Database | Drizzle ORM + `mysql2` + MySQL 8.4 | Type-safe SQL close to the metal with explicit `.for("update")` row locking and exact `BIGINT` kobo columns |
+| ORM & Database | Drizzle ORM + `pg` + PostgreSQL 16 (Neon / Supabase) | Type-safe SQL close to the metal with explicit `.for("update")` row locking, exact `BIGINT` kobo columns, and 1-click native Vercel Marketplace integration |
 | Authentication | Argon2id + JWT in `HttpOnly`, `SameSite=Strict` cookies | Memory-hard password hashing resistant to GPU cracking; HttpOnly cookies mitigate XSS token theft; DB-backed refresh token rotation enables instant revocation |
 | KYC Provider | `DojahKycProvider` (`KycProvider` interface) | Directly wired to `https://sandbox.dojah.io` (`AppId` + raw `Authorization`), cleanly swappable with deterministic test doubles in CI |
 | Payments | `HePaidPaymentProvider` + `PaystackPaymentProvider` fallback | Uniform `PaymentProvider` interface supporting virtual collection accounts, bank lookup, idempotent transfers, and HMAC webhook verification |

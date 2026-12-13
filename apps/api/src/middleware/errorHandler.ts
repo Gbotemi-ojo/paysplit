@@ -46,10 +46,10 @@ export function errorHandler(
     return;
   }
 
-  // Handle MySQL duplicate key error
-  const mysqlErr = err as { code?: string; cause?: { code?: string } } | null;
-  const errCode = mysqlErr?.code ?? mysqlErr?.cause?.code;
-  if (errCode === "ER_DUP_ENTRY") {
+  // Handle PostgreSQL (23505) and MySQL (ER_DUP_ENTRY) duplicate key errors
+  const dbErr = err as { code?: string; cause?: { code?: string } } | null;
+  const errCode = dbErr?.code ?? dbErr?.cause?.code;
+  if (errCode === "23505" || errCode === "ER_DUP_ENTRY") {
     res.status(409).json({
       error: {
         code: "DUPLICATE_RESOURCE",

@@ -1,12 +1,12 @@
-import mysql from "mysql2/promise";
-import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
+import { Pool } from "pg";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "./schema.js";
 import { env } from "../config/env.js";
 
-export type Database = MySql2Database<typeof schema>;
+export type Database = NodePgDatabase<typeof schema>;
 
 export interface DbConnection {
-  pool: mysql.Pool;
+  pool: Pool;
   db: Database;
 }
 
@@ -15,24 +15,21 @@ let defaultConnection: DbConnection | null = null;
 export function createDbConnection(connectionUri?: string): DbConnection {
   const uri =
     connectionUri ?? (env.NODE_ENV === "test" ? env.TEST_DATABASE_URL : env.DATABASE_URL);
-  const parsed = new URL(uri);
-  const pool = mysql.createPool({
-    host: parsed.hostname,
-    port: parsed.port ? Number(parsed.port) : 3306,
-    user: decodeURIComponent(parsed.username),
-    password: decodeURIComponent(parsed.password),
-    database: parsed.pathname.replace(/^\//, ""),
-    waitForConnections: true,
-    connectionLimit: 10,
-    queueLimit: 0,
-    supportBigNumbers: true,
-    bigNumberStrings: false,
-    multipleStatements: true,
-    // Required for MySQL 8.4 caching_sha2_password over local non-TLS connections
-    allowPublicKeyRetrieval: true,
-    ...(parsed.searchParams.get("ssl") === "true" ? { ssl: {} } : {}),
-  } as mysql.PoolOptions & { allowPublicKeyRetrieval?: boolean });
-  const db = drizzle(pool, { schema, mode: "default" });
+  const needsSsl =
+    uri.includes("sslmode=require") ||
+    uri.includes("ssl=true") ||
+    uri.includes(".neon.tech") ||
+    uri.includes(".supabase.co") ||
+    uri.includes(".supabase.com");
+
+  const pool = new Pool({
+    connectionString: uri,
+    max: process.env.VERCEL ? 5 : 10,
+    idleTimeoutMillis: 30_000,
+    ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  });
+
+  const db = drizzle(pool, { schema });
   return { pool, db };
 }
 
@@ -43,7 +40,7 @@ export function getDb(): Database {
   return defaultConnection.db;
 }
 
-export function getPool(): mysql.Pool {
+export function getPool(): Pool {
   if (!defaultConnection) {
     defaultConnection = createDbConnection();
   }
