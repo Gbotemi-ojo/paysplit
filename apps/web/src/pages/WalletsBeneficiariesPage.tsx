@@ -32,6 +32,7 @@ export function WalletsBeneficiariesPage() {
   const [withdrawAmountNaira, setWithdrawAmountNaira] = React.useState("");
   const [benNickname, setBenNickname] = React.useState("");
   const [benBankCode, setBenBankCode] = React.useState("058");
+  const [bankSearch, setBankSearch] = React.useState("");
   const [benAccountNumber, setBenAccountNumber] = React.useState("");
   const [resolvedName, setResolvedName] = React.useState<string | null>(null);
   const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; text: string } | null>(
@@ -161,6 +162,19 @@ export function WalletsBeneficiariesPage() {
   const wallets = walletsQuery.data?.wallets ?? [];
   const beneficiaries = beneficiariesQuery.data?.beneficiaries ?? [];
   const banks = banksQuery.data?.banks ?? [];
+  const filteredBanks = React.useMemo(() => {
+    const q = bankSearch.trim().toLowerCase();
+    const list = q
+      ? banks.filter((b) => b.name.toLowerCase().includes(q) || b.code.includes(q))
+      : banks;
+    // Keep current selection always visible and cap unsearched render for snappy DOM
+    const sliced = q ? list.slice(0, 60) : list.slice(0, 40);
+    const current = banks.find((b) => b.code === benBankCode);
+    if (current && !sliced.some((b) => b.code === current.code)) {
+      return [current, ...sliced];
+    }
+    return sliced;
+  }, [banks, bankSearch, benBankCode]);
 
   return (
     <div className="space-y-6">
@@ -332,6 +346,13 @@ export function WalletsBeneficiariesPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
                     <Label htmlFor="ben-bank">Bank</Label>
+                    <Input
+                      id="ben-bank-search"
+                      placeholder="Filter 374 banks (e.g. GTBank, Kuda, Access)..."
+                      value={bankSearch}
+                      onChange={(e) => setBankSearch(e.target.value)}
+                      className="mb-1.5 h-8 text-xs"
+                    />
                     <select
                       id="ben-bank"
                       value={benBankCode}
@@ -341,7 +362,7 @@ export function WalletsBeneficiariesPage() {
                       }}
                       className="flex h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
                     >
-                      {banks.map((b) => (
+                      {filteredBanks.map((b) => (
                         <option key={b.code} value={b.code}>
                           {b.name}
                         </option>

@@ -217,10 +217,16 @@ export class HePaidPaymentProvider implements PaymentProvider {
           const chosen =
             body.data.accounts.find((a) => a.bankCode === "035") ?? body.data.accounts[0]!;
           if (chosen.accountNumber) {
+            const resolvedAccountName =
+              chosen.accountName && chosen.accountName.trim().length >= 5
+                ? chosen.accountName.trim()
+                : body.data.accountName && body.data.accountName.trim().length >= 5
+                  ? body.data.accountName.trim()
+                  : accountName;
             return {
               accountNumber: chosen.accountNumber,
               bankName: chosen.bankName ?? "HePaid Virtual Bank",
-              accountName: chosen.accountName ?? body.data.accountName ?? accountName,
+              accountName: resolvedAccountName,
               reference: body.data.reference ?? reference,
             };
           }

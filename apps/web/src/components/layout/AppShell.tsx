@@ -212,7 +212,7 @@ export function AppShell() {
         {mobileMenuOpen ? (
           <nav
             aria-label="Mobile navigation"
-            className="no-print border-b border-slate-200 bg-slate-950 px-4 py-3 text-slate-200 lg:hidden"
+            className="no-print fixed inset-x-0 top-16 z-40 border-b border-slate-800 bg-slate-950 px-4 py-3 text-slate-200 shadow-xl lg:hidden"
           >
             <div className="space-y-1">
               {navItems.map((item) => {
@@ -237,6 +237,21 @@ export function AppShell() {
                   </NavLink>
                 );
               })}
+              <div className="mt-2 border-t border-slate-800 pt-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-start text-slate-300 hover:bg-slate-800 hover:text-white"
+                  onClick={async () => {
+                    setMobileMenuOpen(false);
+                    await logout();
+                    navigate("/login");
+                  }}
+                >
+                  <LogOut className="h-4 w-4" />
+                  Sign out
+                </Button>
+              </div>
             </div>
           </nav>
         ) : null}
