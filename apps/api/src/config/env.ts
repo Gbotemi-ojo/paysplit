@@ -44,7 +44,10 @@ const envSchema = z.object({
   DOJAH_SECRET_KEY: z.string().default(""),
 
   // HePaid Sandbox Payments
-  HEPAID_BASE_URL: z.string().url().default("https://sandbox-api.hepaid.com"),
+  HEPAID_BASE_URL: z
+    .string()
+    .url()
+    .default("https://hepaid-be-dev-14573850302.europe-west1.run.app/v1"),
   HEPAID_SECRET_KEY: z.string().default(""),
   HEPAID_WEBHOOK_SECRET: z.string().default("hepaid_sandbox_webhook_secret"),
 

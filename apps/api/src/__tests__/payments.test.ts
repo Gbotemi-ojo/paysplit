@@ -116,4 +116,48 @@ describe("Payments, Webhooks & Double-Entry Ledger integration tests", () => {
     expect(simRes.status).toBe(201);
     expect(simRes.body.balanceAfterKobo).toBe(25_000_000);
   });
+
+  it("verifies official HePaid-Signature (t=...,v1=...) and processes virtual_account.credited envelope", async () => {
+    const provider = new HePaidPaymentProvider({
+      secretKey: "",
+      webhookSecret: "whsec_test_secret_123",
+    });
+    const app = createApp({ db: conn.db, paymentProvider: provider });
+
+    const { agent } = await createAuthenticatedAgent(app, { email: "hepaid-v1@paysplit.ng" });
+    const vaRes = await agent.post("/api/v1/payments/virtual-account");
+    const acctNum = vaRes.body.virtualAccount.accountNumber as string;
+
+    const officialEvent = {
+      id: "01a197bc-0000-7000-8000-000000000001",
+      type: "virtual_account.credited",
+      createdAt: new Date().toISOString(),
+      mode: "Test",
+      data: {
+        transaction: {
+          reference: "hp_tx_live_001",
+          amount: 30_000_000,
+          amountPaid: 30_000_000,
+          fee: 0,
+          sender: { accountName: "Talent Nation Payroll", sessionId: "sess_998877" },
+        },
+        virtualAccount: {
+          accounts: [{ bankCode: "035", bankName: "Wema bank", accountNumber: acctNum }],
+        },
+      },
+    };
+    const rawBody = JSON.stringify(officialEvent);
+    const ts = Math.floor(Date.now() / 1000);
+    const v1 = hmacSha256Hex("whsec_test_secret_123", `${ts}.${rawBody}`);
+
+    const res = await request(app)
+      .post("/api/v1/webhooks/hepaid")
+      .set("Content-Type", "application/json")
+      .set("HePaid-Signature", `t=${ts},v1=${v1}`)
+      .send(rawBody);
+
+    expect(res.status).toBe(200);
+    expect(res.body.deduplicated).toBe(false);
+    expect(res.body.balanceAfterKobo).toBe(30_000_000);
+  });
 });

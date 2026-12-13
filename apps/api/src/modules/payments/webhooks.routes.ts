@@ -2,12 +2,25 @@ import { Router } from "express";
 import { z } from "zod";
 import { nairaToKobo } from "@paysplit/shared";
 import type { RawBodyRequest } from "../../app.js";
-import { UnauthorizedError } from "../../lib/errors.js";
+import { BadRequestError, UnauthorizedError } from "../../lib/errors.js";
 import type { PaymentProvider } from "./payment.provider.js";
 import type { PaymentsService } from "./payments.service.js";
 
-const hepaidWebhookPayloadSchema = z.object({
-  event: z.string().default("virtual_account.credit"),
+/**
+ * Supports BOTH:
+ * 1. Official HePaid webhook envelope:
+ *    { id, type: "virtual_account.credited", data: { transaction: { ... }, virtualAccount: { accounts: [...] } } }
+ * 2. Flat sandbox test payload:
+ *    { event, reference, account_number, amount_kobo, sender_name }
+ */
+const officialHePaidEventSchema = z.object({
+  id: z.string().min(3),
+  type: z.string().min(2),
+  data: z.record(z.unknown()),
+});
+
+const flatWebhookSchema = z.object({
+  event: z.string().default("virtual_account.credited"),
   reference: z.string().min(3),
   session_id: z.string().optional(),
   account_number: z.string().min(6),
@@ -27,6 +40,7 @@ export function createWebhooksRouter(
     try {
       const rawBody = req.rawBody ?? JSON.stringify(req.body ?? {});
       const signature =
+        (req.headers["hepaid-signature"] as string | undefined) ??
         (req.headers["x-hepaid-signature"] as string | undefined) ??
         (req.headers["x-payload-auth"] as string | undefined);
 
@@ -35,7 +49,60 @@ export function createWebhooksRouter(
         throw new UnauthorizedError("Invalid webhook signature", "INVALID_WEBHOOK_SIGNATURE");
       }
 
-      const payload = hepaidWebhookPayloadSchema.parse(req.body);
+      // Check official HePaid nested event envelope first
+      const officialParsed = officialHePaidEventSchema.safeParse(req.body);
+      if (officialParsed.success) {
+        const evt = officialParsed.data;
+        if (evt.type === "ping") {
+          res.status(200).json({ received: true, type: "ping" });
+          return;
+        }
+        if (evt.type !== "virtual_account.credited" && evt.type !== "wallet.credited") {
+          res.status(200).json({ received: true, ignored: true, type: evt.type });
+          return;
+        }
+
+        const txData = evt.data.transaction as
+          | {
+              reference?: string;
+              amount?: number;
+              amountPaid?: number;
+              fee?: number;
+              sender?: { accountName?: string; sessionId?: string };
+            }
+          | undefined;
+        const vaData = evt.data.virtualAccount as
+          | {
+              accounts?: Array<{ accountNumber?: string }>;
+            }
+          | undefined;
+
+        const accountNumber = vaData?.accounts?.[0]?.accountNumber;
+        const grossAmount = txData?.amountPaid ?? txData?.amount ?? 0;
+        const netAmountKobo = Math.max(0, grossAmount - (txData?.fee ?? 0));
+        const eventReference = txData?.sender?.sessionId ?? txData?.reference ?? evt.id;
+
+        if (!accountNumber || netAmountKobo <= 0) {
+          throw new BadRequestError("Malformed HePaid virtual_account.credited payload");
+        }
+
+        const result = await paymentsService.processInboundPayIn({
+          provider: paymentProvider.name,
+          eventReference,
+          eventType: evt.type,
+          accountNumber,
+          amountKobo: netAmountKobo,
+          senderName: txData?.sender?.accountName ?? "Bank Transfer",
+          signatureValid: true,
+          rawPayload: rawBody,
+        });
+
+        res.status(200).json({ received: true, eventReference, ...result });
+        return;
+      }
+
+      // Flat payload format
+      const payload = flatWebhookSchema.parse(req.body);
       const eventReference = payload.session_id ?? payload.reference;
       const amountKobo =
         payload.amount_kobo ??
