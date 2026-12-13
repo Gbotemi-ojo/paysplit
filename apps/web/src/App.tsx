@@ -6,6 +6,8 @@ import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
 import { KycPage } from "./pages/KycPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { WalletsBeneficiariesPage } from "./pages/WalletsBeneficiariesPage";
+import { SplitRulesPage } from "./pages/SplitRulesPage";
 
 function PlaceholderPage({ title }: { title: string }) {
   return (
@@ -46,8 +48,8 @@ export function App() {
       >
         <Route index element={<DashboardPage />} />
         <Route path="kyc" element={<KycPage />} />
-        <Route path="rules" element={<PlaceholderPage title="Split Rules" />} />
-        <Route path="wallets" element={<PlaceholderPage title="Wallets & Beneficiaries" />} />
+        <Route path="rules" element={<SplitRulesPage />} />
+        <Route path="wallets" element={<WalletsBeneficiariesPage />} />
         <Route path="history" element={<PlaceholderPage title="History & Receipts" />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
