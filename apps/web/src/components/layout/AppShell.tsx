@@ -239,6 +239,26 @@ export function AppShell() {
           </nav>
         ) : null}
 
+        {/* Unverified Email OTP Banner */}
+        {user && !user.emailVerified ? (
+          <div
+            role="status"
+            className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-sky-200 bg-sky-50 px-4 py-2 text-xs text-sky-900 lg:px-8"
+          >
+            <span>
+              <strong>Verify your email:</strong> Enter the 6-digit OTP sent to{" "}
+              <strong>{user.email}</strong> to secure transaction alerts and receipts.
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigate("/verify-email", { state: { email: user.email } })}
+            >
+              Enter OTP
+            </Button>
+          </div>
+        ) : null}
+
         {/* Unverified KYC Gate Banner */}
         {user && user.kycStatus !== "VERIFIED" ? (
           <div

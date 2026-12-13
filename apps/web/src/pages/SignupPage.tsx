@@ -27,12 +27,17 @@ export function SignupPage() {
   const onSubmit = async (values: SignupForm) => {
     setServerError(null);
     try {
-      await apiFetch("/api/v1/auth/signup", {
-        method: "POST",
-        body: JSON.stringify(values),
-      });
+      const res = await apiFetch<{ user: { email: string }; devOtpPreview?: string }>(
+        "/api/v1/auth/signup",
+        {
+          method: "POST",
+          body: JSON.stringify(values),
+        },
+      );
       await refetchUser();
-      navigate("/");
+      navigate("/verify-email", {
+        state: { email: res.user.email, devOtpPreview: res.devOtpPreview },
+      });
     } catch (err) {
       setServerError(err instanceof ApiError ? err.message : "Unable to create account");
     }

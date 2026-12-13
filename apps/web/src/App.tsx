@@ -4,6 +4,9 @@ import { AppShell } from "./components/layout/AppShell";
 import { Skeleton } from "./components/ui/primitives";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
+import { VerifyEmailPage } from "./pages/VerifyEmailPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { KycPage } from "./pages/KycPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { WalletsBeneficiariesPage } from "./pages/WalletsBeneficiariesPage";
@@ -31,6 +34,9 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route
         path="/"
         element={

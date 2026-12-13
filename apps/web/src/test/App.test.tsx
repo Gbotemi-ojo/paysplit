@@ -11,6 +11,7 @@ import { App } from "../App";
 const mockUserUnverified = {
   id: "u-1",
   email: "ada@paysplit.ng",
+  emailVerified: false,
   firstName: "Ada",
   lastName: "Okafor",
   phone: "08012345678",
@@ -196,5 +197,24 @@ describe("PaySplit Web App Component Tests", () => {
     expect(await screen.findByText(/Split Receipt • PS-RUN-ABCD/i)).toBeInTheDocument();
     expect(screen.getByText(/House Rent \(Wallet\)/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Download Receipt/i })).toBeInTheDocument();
+  });
+
+  it("submits 6-digit OTP on Verify Email page", async () => {
+    server.use(
+      http.post("/api/v1/auth/verify-email", () =>
+        HttpResponse.json({
+          user: { ...mockUserUnverified, emailVerified: true },
+          verified: true,
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/verify-email");
+
+    const otpInput = await screen.findByLabelText(/6-Digit OTP Code/i);
+    await user.type(otpInput, "654321");
+    await user.click(screen.getByRole("button", { name: /Verify Email & Continue/i }));
+
+    expect(await screen.findByText(/Welcome back, Ada/i)).toBeInTheDocument();
   });
 });

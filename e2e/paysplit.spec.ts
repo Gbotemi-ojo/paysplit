@@ -15,6 +15,11 @@ test.describe("PaySplit Full User Lifecycle E2E", () => {
     await page.getByLabel(/Password/i).fill("SecurePass123");
     await page.getByRole("button", { name: /Create account/i }).click();
 
+    // 1b. Complete 6-digit Email OTP verification
+    await expect(page.getByText(/Verify your email/i)).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: /Use Code/i }).click();
+    await page.getByRole("button", { name: /Verify Email & Continue/i }).click();
+
     // 2. Dashboard loads with KYC Gate banner active
     await expect(page.getByText(/Welcome back, Tunde/i)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Disbursements Locked/i)).toBeVisible();
